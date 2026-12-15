@@ -32,7 +32,17 @@ input,select,textarea{transition:border-color 160ms,box-shadow 180ms}input:focus
 
 </style>
 <!-- END NEXUS MOTION EDITION — CSS ONLY -->
-</head><body><main><header><div class="brand" aria-hidden="true">◈</div><div><div class="eyebrow">J.A.R.V.I.S. / V0.6.1</div><h1>Academy</h1><small>Personal academic system</small></div></header><div id="status" role="status" class="notice"></div><details id="cloud-panel" class="fold"><summary id="cloud-label">Private cloud · Sign in</summary><p id="cloud-message" class="notice" role="status"></p><form id="cloud-auth"><label for="cloud-email">Academy email</label><input id="cloud-email" type="email" autocomplete="username" required><label for="cloud-password">Academy password</label><input id="cloud-password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in</button></form><div id="cloud-actions" hidden><button type="button" id="cloud-upload" class="primary">Upload local records</button><button type="button" id="cloud-save">Sync changes</button><button type="button" id="cloud-refresh">Refresh cloud records</button><button type="button" id="cloud-logout">Sign out</button></div></details><section id="view"></section></main><nav id="nav" aria-label="Main navigation"></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script><script>
+<style>
+.decksearch{display:flex;align-items:center;gap:10px;background:#131e30;border:1px solid #344661;border-radius:16px;padding:0 11px;margin:12px 0 4px;min-height:52px}
+.decksearch:focus-within{border-color:#9bbdff;box-shadow:0 0 0 2px #9bbdff20}
+.decksearchicon{display:flex;align-items:center;flex:none;color:#9aa9c2}.decksearchicon svg{width:21px;height:21px}
+.decksearch input[type=search]{flex:1;min-width:0;width:auto;margin:0;padding:13px 0;border:0;outline:none;box-shadow:none;background:transparent;color:var(--text);font-size:16px;border-radius:0;-webkit-appearance:none;appearance:none}
+.decksearch input::placeholder{color:#9aa9c2}.decksearch input::-webkit-search-cancel-button{-webkit-appearance:none}
+.decksearch .decksearchclear{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:0;background:transparent;color:#b7cdff;font-size:24px;line-height:1}.decksearch .decksearchclear[hidden]{display:none}
+.decksearchresults{display:flow-root}
+</style>
+
+</head><body><main><header><div class="brand" aria-hidden="true">◈</div><div><div class="eyebrow">J.A.R.V.I.S. / V0.6.2</div><h1>Academy</h1><small>Personal academic system</small></div></header><div id="status" role="status" class="notice"></div><details id="cloud-panel" class="fold"><summary id="cloud-label">Private cloud · Sign in</summary><p id="cloud-message" class="notice" role="status"></p><form id="cloud-auth"><label for="cloud-email">Academy email</label><input id="cloud-email" type="email" autocomplete="username" required><label for="cloud-password">Academy password</label><input id="cloud-password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in</button></form><div id="cloud-actions" hidden><button type="button" id="cloud-upload" class="primary">Upload local records</button><button type="button" id="cloud-save">Sync changes</button><button type="button" id="cloud-refresh">Refresh cloud records</button><button type="button" id="cloud-logout">Sign out</button></div></details><section id="view"></section></main><nav id="nav" aria-label="Main navigation"></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script><script>
 'use strict';
 const subjects=['Mathematics','Economics','Law'];
 const specs={Mathematics:'https://qualifications.pearson.com/en/qualifications/edexcel-a-levels/mathematics-2017.html',Economics:'https://www.aqa.org.uk/subjects/economics/a-level/economics-7136/specification/subject-content',Law:'https://www.ocr.org.uk/qualifications/as-and-a-level/law-h018-h418-from-2020/specification-at-a-glance/'};
@@ -77,6 +87,10 @@ function drawMinds(ms){
 }
 
 let libraryMode='decks', libraryFilter='All subjects', selectedDeck=null, reviewRun=null;
+let librarySearch='';
+function normalizeDeckSearch(value){return String(value??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function matchesDeckSearch(deck,query){const terms=normalizeDeckSearch(query).split(' ').filter(Boolean);const haystack=normalizeDeckSearch(deck.subject+' '+deck.topic);return terms.every(term=>haystack.includes(term))}
+
 function deckId(c){return JSON.stringify([c.subject,c.topic.trim()||'General'])}
 function groupDecks(){const map=new Map();for(const c of state.cards){const id=deckId(c);if(!map.has(id))map.set(id,{id,subject:c.subject,topic:c.topic.trim()||'General',cards:[]});map.get(id).cards.push(c)}return [...map.values()].sort((a,b)=>a.subject.localeCompare(b.subject)||a.topic.localeCompare(b.topic))}
 function confidence(c){return Number.isInteger(c.confidence)&&c.confidence>=1&&c.confidence<=5?c.confidence:0}
@@ -90,10 +104,25 @@ function renderLibrary(){
  if(libraryMode==='decks'&&selectedDeck){let d=groupDecks().find(x=>x.id===selectedDeck);if(d){renderDeck(d);return}selectedDeck=null}
  const filter=el('select');['All subjects',...subjects].forEach(s=>{const o=el('option',s);o.value=s;filter.append(o)});filter.value=libraryFilter;filter.setAttribute('aria-label','Filter by subject');filter.onchange=()=>{libraryFilter=filter.value;render()};view.append(filter);
  if(libraryMode==='decks'){
-  const decks=groupDecks().filter(d=>libraryFilter==='All subjects'||d.subject===libraryFilter);
-  const intro=el('div',undefined,'deckintro');intro.append(el('small','YOUR STUDY DECKS'),el('h3',decks.length+' '+(decks.length===1?'deck':'decks')+' · '+decks.reduce((n,d)=>n+d.cards.length,0)+' cards'));view.append(intro);
-  for(const d of decks){const s=deckStats(d.cards),b=btn('',()=>{selectedDeck=d.id;render()},'decktile '+(d.subject==='Mathematics'?'deckmath':d.subject==='Economics'?'deckecon':'decklaw'));const head=el('div',undefined,'decktop');head.append(el('span',d.subject,'decksubject'),el('span','↗','deckarrow'));let p=el('progress');p.max=d.cards.length;p.value=s.known;p.setAttribute('aria-label','High-confidence cards');b.append(head,el('strong',d.topic),el('span',d.cards.length+' cards · '+s.due+' due','deckmeta'),p,el('span',s.known+' / '+d.cards.length+' high confidence','deckmeta'));view.append(b)}
-  if(!decks.length)view.append(el('div','No decks here yet. Create a flashcard to start a topic deck.','empty'));
+  const searchBox=el('div',undefined,'decksearch');
+  const searchIcon=el('span','', 'decksearchicon');searchIcon.setAttribute('aria-hidden','true');searchIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></svg>';
+  const search=el('input');search.type='search';search.placeholder='Search decks…';search.value=librarySearch;search.autocomplete='off';search.setAttribute('autocapitalize','none');search.setAttribute('aria-label','Search flashcard decks by title or subject');
+  const clear=btn('×',()=>{librarySearch='';search.value='';drawDeckResults();search.focus()},'decksearchclear');clear.setAttribute('aria-label','Clear deck search');
+  searchBox.append(searchIcon,search,clear);view.append(searchBox);
+  const intro=el('div',undefined,'deckintro');intro.append(el('small','YOUR STUDY DECKS'));const count=el('h3');count.setAttribute('aria-live','polite');count.setAttribute('aria-atomic','true');intro.append(count);view.append(intro);
+  const results=el('div',undefined,'decksearchresults');view.append(results);
+  function drawDeckResults(){
+   const available=groupDecks().filter(d=>libraryFilter==='All subjects'||d.subject===libraryFilter);
+   const decks=available.filter(d=>matchesDeckSearch(d,librarySearch));
+   clear.hidden=!librarySearch;
+   count.textContent=(librarySearch.trim()?decks.length+' of '+available.length+' decks':decks.length+' '+(decks.length===1?'deck':'decks'))+' · '+decks.reduce((n,d)=>n+d.cards.length,0)+' cards';
+   results.replaceChildren();
+  for(const d of decks){const s=deckStats(d.cards),b=btn('',()=>{selectedDeck=d.id;render()},'decktile '+(d.subject==='Mathematics'?'deckmath':d.subject==='Economics'?'deckecon':'decklaw'));const head=el('div',undefined,'decktop');head.append(el('span',d.subject,'decksubject'),el('span','↗','deckarrow'));let p=el('progress');p.max=d.cards.length;p.value=s.known;p.setAttribute('aria-label','High-confidence cards');b.append(head,el('strong',d.topic),el('span',d.cards.length+' cards · '+s.due+' due','deckmeta'),p,el('span',s.known+' / '+d.cards.length+' high confidence','deckmeta'));results.append(b)}
+   if(!decks.length)results.append(el('div',librarySearch.trim()?'No matching decks. Try another search or choose All subjects.':'No decks here yet. Create a flashcard to start a topic deck.','empty'));
+  }
+  search.addEventListener('input',()=>{librarySearch=search.value;drawDeckResults()});
+  search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();librarySearch='';search.value='';drawDeckResults()}});
+  drawDeckResults();
   const f=cardForm();view.append(f);fold(f,'+ Create flashcard');
  }else{const f=resourceForm();view.append(f);fold(f,'+ Save revision resource');const resources=state.resources.filter(x=>libraryFilter==='All subjects'||x.subject===libraryFilter);for(const x of resources){let b=box(el('small',x.subject+' · '+x.topic+' · '+x.type),el('h3',x.name),el('p',x.text,'answer'));if(safeURL(x.url))b.append(link('Open resource',safeURL(x.url)));b.append(btn('Delete',()=>remove('resources',x.id),'danger'));view.append(b)}if(!resources.length)view.append(el('div','No resources in this subject yet.','empty'))}
 }

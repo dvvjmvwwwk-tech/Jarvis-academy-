@@ -48,7 +48,7 @@ input,select,textarea{transition:border-color 160ms,box-shadow 180ms}input:focus
 .studycard.has-econ-diagram .studytext{font-size:clamp(15px,4vw,19px);line-height:1.4}
 .studycard.has-econ-diagram .studyhint{letter-spacing:.06em}
 </style>
-</head><body><main><header><div class="brand" aria-hidden="true">◈</div><div><div class="eyebrow">J.A.R.V.I.S. / V0.6.4</div><h1>Academy</h1><small>Personal academic system</small></div></header><div id="status" role="status" class="notice"></div><details id="cloud-panel" class="fold"><summary id="cloud-label">Private cloud · Sign in</summary><p id="cloud-message" class="notice" role="status"></p><form id="cloud-auth"><label for="cloud-email">Academy email</label><input id="cloud-email" type="email" autocomplete="username" required><label for="cloud-password">Academy password</label><input id="cloud-password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in</button></form><div id="cloud-actions" hidden><button type="button" id="cloud-upload" class="primary">Upload local records</button><button type="button" id="cloud-save">Sync changes</button><button type="button" id="cloud-refresh">Refresh cloud records</button><button type="button" id="cloud-logout">Sign out</button></div></details><section id="view"></section></main><nav id="nav" aria-label="Main navigation"></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script><script>
+</head><body><main><header><div class="brand" aria-hidden="true">◈</div><div><div class="eyebrow">J.A.R.V.I.S. / V0.6.5</div><h1>Academy</h1><small>Personal academic system</small></div></header><div id="status" role="status" class="notice"></div><details id="cloud-panel" class="fold"><summary id="cloud-label">Private cloud · Sign in</summary><p id="cloud-message" class="notice" role="status"></p><form id="cloud-auth"><label for="cloud-email">Academy email</label><input id="cloud-email" type="email" autocomplete="username" required><label for="cloud-password">Academy password</label><input id="cloud-password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in</button></form><div id="cloud-actions" hidden><button type="button" id="cloud-upload" class="primary">Upload local records</button><button type="button" id="cloud-save">Sync changes</button><button type="button" id="cloud-refresh">Refresh cloud records</button><button type="button" id="cloud-logout">Sign out</button></div></details><section id="view"></section></main><nav id="nav" aria-label="Main navigation"></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script><script>
 'use strict';
 const subjects=['Mathematics','Economics','Law'];
 const specs={Mathematics:'https://qualifications.pearson.com/en/qualifications/edexcel-a-levels/mathematics-2017.html',Economics:'https://www.aqa.org.uk/subjects/economics/a-level/economics-7136/specification/subject-content',Law:'https://www.ocr.org.uk/qualifications/as-and-a-level/law-h018-h418-from-2020/specification-at-a-glance/'};
@@ -106,6 +106,12 @@ function cardForm(deck){return form('Create flashcard',f=>{let s=sel(f,'Subject'
 function resourceForm(){return form('Save revision resource',f=>{let s=sel(f,'Subject',subjects),t=field(f,'Topic'),k=sel(f,'Type',['Notes','Poster','Essay','Past paper','Mark scheme','Other']),n=field(f,'Title'),u=field(f,'Web link (optional)','url',false),a=field(f,'Text / notes (optional)','textarea',false);return()=>state.resources.push({id:uid(),subject:s.value,topic:t.value,type:k.value,name:n.value,url:u.value,text:a.value})})}
 function renderLibrary(){
  if(libraryMode==='decks')installEconomicsDiagramCards();
+ const diagrams=state.cards.filter(c=>econDiagramFor(c));
+ const diagramPanel=box(el('small','ECONOMICS • DIAGRAM UPDATE V0.6.5'),el('h3','Economics diagrams'),el('p',diagrams.length+' diagram-enabled flashcards across your saved decks.'));
+ diagramPanel.append(btn('Show Economics decks',()=>{libraryMode='decks';libraryFilter='Economics';librarySearch='';selectedDeck=null;installEconomicsDiagramCards(true);render()},'primary'));
+ if(diagrams.length)diagramPanel.append(btn('Study all Economics diagrams ('+diagrams.length+')',()=>startReview({id:'all-econ-diagrams',topic:'Economics diagrams',cards:diagrams},'diagrams')));
+ const preview=el('details',undefined,'fold');preview.append(el('summary','Preview a diagram'),makeEconDiagram('ppf'));diagramPanel.append(preview);
+ diagramPanel.append(btn('Restore missing diagram cards',()=>{const before=state.cards.length;installEconomicsDiagramCards(true);libraryMode='decks';libraryFilter='Economics';librarySearch='';selectedDeck=null;render();document.querySelector('#status').textContent=(state.cards.length-before)+' missing diagram cards restored. '+state.cards.filter(c=>econDiagramFor(c)).length+' diagrams available.'}));view.append(diagramPanel);
  view.append(btn('Restore published Law study packs',restorePublishedLawDecks));
  const tabs=el('div',undefined,'librarytabs');[['decks','Flashcards'],['resources','Resources']].forEach(([mode,label])=>{const b=btn(label,()=>{libraryMode=mode;selectedDeck=null;render()},libraryMode===mode?'active':'');b.setAttribute('aria-pressed',String(libraryMode===mode));tabs.append(b)});view.append(tabs);
  if(libraryMode==='decks'&&selectedDeck){let d=groupDecks().find(x=>x.id===selectedDeck);if(d){renderDeck(d);return}selectedDeck=null}
@@ -156,14 +162,14 @@ function groupsForTopic(topic){
  if(/price determination and elasticities/.test(t))g.push('ped','pes');
  return [...new Set(g)];
 }
-function installEconomicsDiagramCards(){
+function installEconomicsDiagramCards(force=false){
  let changed=false;
  for(const d of groupDecks()){
   if(d.subject!=='Economics')continue;
   const groups=groupsForTopic(d.topic);
   if(!groups.length)continue;
   const marker='econ-diagrams-v1:'+d.id;
-  if(state.publishedDecks?.[marker])continue;
+  if(!force&&state.publishedDecks?.[marker])continue;
   const kinds=new Set(d.cards.filter(c=>/\b(draw|sketch|diagram|graph|illustrate)\b/i.test(c.q)).map(econDiagramFor).filter(Boolean));
   for(const group of groups)for(const [kind,q,a] of econDiagramPacks[group]){
    if(kinds.has(kind))continue;
@@ -171,7 +177,7 @@ function installEconomicsDiagramCards(){
    if(state.cards.some(c=>c.id===id))continue;
    state.cards.push({id,subject:'Economics',topic:d.topic,q,a,diagramKind:kind,reviews:0,correct:0});kinds.add(kind);changed=true;
   }
-  state.publishedDecks={...(state.publishedDecks||{}),[marker]:true};changed=true;
+  if(!state.publishedDecks?.[marker]){state.publishedDecks={...(state.publishedDecks||{}),[marker]:true};changed=true;}
  }
  if(changed)save();
 }
@@ -326,7 +332,7 @@ function makeEconDiagram(kind){
  return svg;
 }
 function drawReview(){const d=document.querySelector('#review-dialog'),r=reviewRun;if(!r||!d)return;d.replaceChildren();let shell=el('div',undefined,'review-shell');d.append(shell);let top=el('div',undefined,'reviewtop');top.append(btn('✕',closeReview,'reviewclose'),el('strong',r.topic),el('small',Math.min(r.index+1,r.ids.length)+' / '+r.ids.length));shell.append(top);let p=el('progress');p.max=r.ids.length;p.value=r.rated.size;p.setAttribute('aria-label','Cards rated this session');shell.append(p);
- if(r.index>=r.ids.length){let result=box(el('small','SESSION COMPLETE'),el('h2',r.rated.size+' / '+r.ids.length+' rated'),el('p',r.ratings.filter(n=>n>=4).length+' high-confidence ratings'));result.append(btn('Back to deck',closeReview,'primary'));const weak=r.ratings.filter(n=>n<=3).length;if(weak)result.append(btn('Practise weak cards',()=>{const deck=groupDecks().find(x=>x.id===r.deck);if(deck)startReview(deck,'weak')}));shell.append(result);return}
+ if(r.index>=r.ids.length){let result=box(el('small','SESSION COMPLETE'),el('h2',r.rated.size+' / '+r.ids.length+' rated'),el('p',r.ratings.filter(n=>n>=4).length+' high-confidence ratings'));result.append(btn('Back to deck',closeReview,'primary'));const weak=r.ratings.filter(n=>n<=3).length;if(weak)result.append(btn('Practise weak cards',()=>{const deck=r.deck==='all-econ-diagrams'?{id:r.deck,topic:r.topic,cards:state.cards.filter(c=>econDiagramFor(c))}:groupDecks().find(x=>x.id===r.deck);if(deck)startReview(deck,'weak')}));shell.append(result);return}
  const c=state.cards.find(x=>x.id===r.ids[r.index]);if(!c){r.index++;r.revealed=false;drawReview();return}
  let surface=btn('',()=>{r.revealed=!r.revealed;drawReview()},'studycard'+(r.revealed?' flipped':''));surface.setAttribute('aria-label',r.revealed?'Answer, tap to see question':'Question, tap to reveal answer');const econKind=econDiagramFor(c);surface.append(el('small',r.revealed?'ANSWER':'QUESTION'),el('div',r.revealed?c.a:c.q,'studytext'));if(econKind&&r.revealed){surface.classList.add('has-econ-diagram');surface.append(makeEconDiagram(econKind))}surface.append(el('small',r.revealed?'Tap to see question':econKind?'Sketch your answer, then tap to reveal the diagram':'Tap to reveal answer','studyhint'));shell.append(surface);
  let controls=el('div',undefined,'reviewcontrols');const prev=btn('‹ Previous',()=>{if(r.index>0){r.index--;r.revealed=false;drawReview()}});prev.disabled=r.index===0;controls.append(prev,btn('Next ›',()=>{r.index++;r.revealed=false;drawReview()}));shell.append(controls);

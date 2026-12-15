@@ -42,6 +42,12 @@ input,select,textarea{transition:border-color 160ms,box-shadow 180ms}input:focus
 .decksearchresults{display:flow-root}
 </style>
 
+<style>
+.econ-diagram{display:block;width:100%;max-width:430px;height:auto;flex:none;overflow:visible;border-radius:13px;margin:0 auto;color:#24334c}
+.studycard.has-econ-diagram{gap:12px;min-height:0;padding:16px 12px;height:auto}
+.studycard.has-econ-diagram .studytext{font-size:clamp(15px,4vw,19px);line-height:1.4}
+.studycard.has-econ-diagram .studyhint{letter-spacing:.06em}
+</style>
 </head><body><main><header><div class="brand" aria-hidden="true">◈</div><div><div class="eyebrow">J.A.R.V.I.S. / V0.6.3</div><h1>Academy</h1><small>Personal academic system</small></div></header><div id="status" role="status" class="notice"></div><details id="cloud-panel" class="fold"><summary id="cloud-label">Private cloud · Sign in</summary><p id="cloud-message" class="notice" role="status"></p><form id="cloud-auth"><label for="cloud-email">Academy email</label><input id="cloud-email" type="email" autocomplete="username" required><label for="cloud-password">Academy password</label><input id="cloud-password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in</button></form><div id="cloud-actions" hidden><button type="button" id="cloud-upload" class="primary">Upload local records</button><button type="button" id="cloud-save">Sync changes</button><button type="button" id="cloud-refresh">Refresh cloud records</button><button type="button" id="cloud-logout">Sign out</button></div></details><section id="view"></section></main><nav id="nav" aria-label="Main navigation"></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script><script>
 'use strict';
 const subjects=['Mathematics','Economics','Law'];
@@ -130,10 +136,159 @@ function renderDeck(d){const s=deckStats(d.cards);view.append(btn('‹ All decks
 function startReview(d,mode){let cards=d.cards.filter(c=>mode==='due'?due(c):mode==='weak'?confidence(c)>0&&confidence(c)<=3:true);if(mode==='shuffle'){cards=cards.slice();for(let i=cards.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[cards[i],cards[j]]=[cards[j],cards[i]]}}if(mode==='due')cards.sort((a,b)=>confidence(a)-confidence(b));if(!cards.length)return;reviewRun={deck:d.id,topic:d.topic,ids:cards.map(c=>c.id),index:0,revealed:false,ratings:[],rated:new Set()};openReview()}
 function openReview(){let dialog=document.querySelector('#review-dialog');if(!dialog){dialog=el('dialog');dialog.id='review-dialog';dialog.setAttribute('aria-label','Flashcard study session');dialog.addEventListener('cancel',()=>{reviewRun=null});document.body.append(dialog)}if(!dialog.open)dialog.showModal();drawReview()}
 function closeReview(){const d=document.querySelector('#review-dialog');if(d?.open)d.close();reviewRun=null;render()}
+function econDiagramFor(c){
+ if(c.subject!=='Economics')return null;
+ const q=String(c.q||'').toLowerCase(),a=String(c.a||'').toLowerCase(),t=String(c.topic||'').toLowerCase();
+ const asks=/\b(draw|sketch|illustrate|diagram|graph|curve|show graphically|show on|depict|plot)\b/.test(q);
+ const p=q+' '+(asks?a:'');
+ if(!asks&&!/\b(equilibrium|excess demand|excess supply|shortage|surplus|welfare loss|socially optimal|economies of scale|externalit(?:y|ies)|price ceiling|price floor|maximum price|minimum price|indirect tax|subsidy|shift|movement along|perfectly (?:in)?elastic)\b/.test(q))return null;
+ if(/production possibilit|pp[fdc]\b|opportunity cost/.test(p+' '+t)&&(/production possibilit|pp[fdc]\b|opportunity cost|productive efficiency|economic growth|inside|outside|frontier/.test(p)||asks)){
+  if(/inward|contract|decline|decreas.*capacity/.test(p))return 'ppf-in';
+  if(/outward|growth|increase.*capacity|shift.*right|improv.*technolog/.test(p))return 'ppf-out';
+  if(/opportunity cost|movement along|trade.off/.test(p))return 'ppf-oc';
+  return 'ppf';
+ }
+ if(/externalit|external (?:cost|benefit)|marginal social|ms[bc]\b|mp[bc]\b/.test(p+' '+t)&&/externalit|external (?:cost|benefit)|marginal social|ms[bc]\b|mp[bc]\b|market failure|welfare loss/.test(p)){
+  const pos=/positive|external benefit|underconsum|underproduc|merit good|education|vaccin/.test(p),neg=/negative|external cost|overconsum|overproduc|demerit|pollution/.test(p);
+  const prod=/production|producer|msc|mpc|pollution/.test(q),cons=/consumption|consumer|msb|mpb|demerit|merit/.test(q);
+  if(pos&&neg)return null;
+  if(pos)return prod&&!cons?'ext-pos-prod':'ext-pos-cons';
+  if(neg)return cons&&!prod?'ext-neg-cons':'ext-neg-prod';
+  return null;
+ }
+ if(/economies of scale|diseconomies of scale|lrac|long.run average cost|minimum efficient scale/.test(p)){
+  if(/external economies|external diseconomies/.test(p))return /external diseconomies/.test(p)?'lrac-up':'lrac-down';
+  return 'lrac';
+ }
+ if(/maximum price|price ceiling|price cap/.test(p))return 'ceiling';
+ if(/minimum price|price floor/.test(p))return 'floor';
+ if(/indirect tax|specific tax|per.unit tax|tax on (?:a |the )?(?:good|product|producer)|tax.*supply curve/.test(p))return 'tax';
+ if(/subsid/.test(p)&&!/substitut/.test(q))return 'subsidy';
+ if(/consumer surplus.*producer surplus|producer surplus.*consumer surplus/.test(p))return 'surpluses';
+ if(/consumer surplus/.test(p))return 'cs';
+ if(/producer surplus/.test(p))return 'ps';
+ if(/excess demand|shortage/.test(p)&&!/excess supply.*excess demand|excess demand.*excess supply/.test(q))return 'shortage';
+ if(/excess supply|surplus/.test(p)&&!/excess supply.*excess demand|excess demand.*excess supply/.test(q))return 'excess';
+ if(/excess demand.*excess supply|excess supply.*excess demand/.test(q))return 'both';
+ const supply=/\bpes\b|price elasticity of supply|supply curve/.test(q),demand=/\bped\b|price elasticity of demand|demand curve/.test(q);
+ if(/income elasticity|cross elasticity|\byed\b|\bxed\b/.test(q))return null;
+ if(/perfectly inelastic/.test(p))return supply?'pes-zero':'ped-zero';
+ if(/perfectly elastic/.test(p))return supply?'pes-inf':'ped-inf';
+ if(/unit(?:ary| elastic)|unit elasticity/.test(p)&&(/\bpes\b|price elasticity of supply/.test(p)))return 'pes-unit';
+ if(/unit(?:ary| elastic)|unit elasticity/.test(p)&&(/\bped\b|price elasticity of demand/.test(p)))return 'ped-unit';
+ if(/elastic.*inelastic|inelastic.*elastic/.test(q)&&/elasticity|curve|demand|supply/.test(q))return supply&&!demand?'pes-compare':'ped-compare';
+ if(/inelastic/.test(p)&&(/elasticity|curve|demand|supply|\bped\b|\bpes\b/.test(p)))return supply&&!demand?'pes-inelastic':'ped-inelastic';
+ if(/\belastic\b/.test(p)&&(/elasticity|curve|demand|supply|\bped\b|\bpes\b/.test(p)))return supply&&!demand?'pes-elastic':'ped-elastic';
+ if(/movement along|extension|contraction/.test(q)){
+  if(supply&&!demand)return 'move-s';
+  if(demand&&!supply)return 'move-d';
+  if(/supply/.test(q)&&!/demand/.test(q))return 'move-s';
+  if(/demand/.test(q)&&!/supply/.test(q))return 'move-d';
+  return null;
+ }
+ if(/shift|increase|decrease|rise|fall|rightward|leftward/.test(q)&&/demand|supply/.test(q)){
+  const d=/\b(?:increase|rise|growth|decrease|fall|reduction) (?:in |of )?(?:market )?demand\b|demand (?:curve )?(?:shifts?|increases?|decreases?|rises?|falls?)/.test(q);
+  const sp=/\b(?:increase|rise|growth|decrease|fall|reduction) (?:in |of )?(?:market )?supply\b|supply (?:curve )?(?:shifts?|increases?|decreases?|rises?|falls?)/.test(q);
+  const down=/decrease|fall|reduction|leftward|leftwards|shift.*left/.test(q);
+  const up=/increase|rise|growth|rightward|rightwards|shift.*right/.test(q);
+  if(!/quantity demanded|quantity supplied/.test(q)&&!(down&&up)){
+   if((d||demand)&&!(sp||supply)&& (down||up))return down?'d-left':'d-right';
+   if((sp||supply)&&!(d||demand)&& (down||up))return down?'s-left':'s-right';
+   if(d&&!sp&&(down||up))return down?'d-left':'d-right';
+   if(sp&&!d&&(down||up))return down?'s-left':'s-right';
+  }
+ }
+ if(asks&&/shift/.test(q)&&/demand|supply/.test(q)){
+  const both=/demand/.test(q)&&/supply/.test(q);
+  if(!both&&/left|right|increase|decrease/.test(a))return /demand/.test(q)?(/left|decrease/.test(a)?'d-left':'d-right'):(/left|decrease/.test(a)?'s-left':'s-right');
+ }
+ if(/market equilibrium|equilibrium price|equilibrium quantity|demand and supply|supply and demand/.test(q)&&(!/change|shift|increase|decrease|rise|fall|effect/.test(q)))return 'eq';
+ if(asks&&/demand curve|law of demand/.test(q)&&! /supply|shift|change/.test(q))return 'd';
+ if(asks&&/supply curve|law of supply/.test(q)&&! /demand|shift|change/.test(q))return 's';
+ return null;
+}
+function makeEconDiagram(kind){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ const ink='#24334c',blue='#245bbb',green='#087c65',red='#b54846',grey='#71819a',gold='#bd7915';
+ const W=360,H=270,L=57,R=312,T=24,B=216;
+ const X=x=>L+x*(R-L)/10,Y=y=>B-y*(B-T)/10;
+ function add(tag,attrs={},value){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(value!==undefined)e.textContent=value;svg.append(e);return e}
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');svg.setAttribute('class','econ-diagram');svg.setAttribute('aria-label','Economics diagram: '+kind.replaceAll('-',' '));
+ add('rect',{width:W,height:H,rx:13,fill:'#f7faff'});
+ function line(x1,y1,x2,y2,color=ink,dash=false,width=2){add('line',{x1:X(x1),y1:Y(y1),x2:X(x2),y2:Y(y2),stroke:color,'stroke-width':width,'stroke-dasharray':dash?'4 4':'none','stroke-linecap':'round'})}
+ function label(x,y,v,col=ink,anchor='start',size=11){add('text',{x:X(x),y:Y(y),fill:col,'font-size':size,'font-family':'system-ui, sans-serif','font-weight':600,'text-anchor':anchor,'dominant-baseline':'middle'},v)}
+ function axes(y='Price',x='Quantity'){line(0,0,0,10.25,ink,false,1.6);line(0,0,10.25,0,ink,false,1.6);label(-1.9,10.65,y,ink,'start',11);label(10.3,-1.85,x,ink,'end',11);label(-.25,-.38,'0',ink,'end',10)}
+ function path(d,col,width=2.5){add('path',{d,stroke:col,'stroke-width':width,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'})}
+ function dot(x,y){add('circle',{cx:X(x),cy:Y(y),r:3.4,fill:ink})}
+ function guides(x,y,p='P',q='Q'){line(0,y,x,y,grey,true,1.2);line(x,0,x,y,grey,true,1.2);if(p)label(-.22,y,p,ink,'end');if(q)label(x,-.52,q,ink,'middle');dot(x,y)}
+ function shade(points,col=gold){add('polygon',{points:points.map(([x,y])=>`${X(x)},${Y(y)}`).join(' '),fill:col,opacity:.24,stroke:col,'stroke-width':.8})}
+ function arrow(x,y,x2,y2,col=ink){line(x,y,x2,y2,col,false,1.6);const dx=X(x2)-X(x),dy=Y(y2)-Y(y),n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n,px=X(x2),py=Y(y2);add('path',{d:`M${px-7*ux+3.5*uy} ${py-7*uy-3.5*ux} L${px} ${py} L${px-7*ux-3.5*uy} ${py-7*uy+3.5*ux}`,stroke:col,'stroke-width':1.6,fill:'none'})}
+ function curve(m,b,col,name){let x1=Math.max(0,m>0?(0-b)/m:(10-b)/m),x2=Math.min(10,m>0?(10-b)/m:(0-b)/m);if(x2<x1)return;line(x1,m*x1+b,x2,m*x2+b,col,false,2.5);let x=m>0?x2:x2,y=m*x+b;label(Math.min(10.1,x+.12),m>0?Math.min(10.35,y+.28):Math.max(.35,y+.32),name,col,'start',11)}
+ const S={m:.8,b:1},D={m:-.8,b:9};
+ function eq(s=S,d=D){let x=(d.b-s.b)/(s.m-d.m);return [x,s.m*x+s.b]}
+ function sd(s=S,d=D,sn='S',dn='D'){curve(s.m,s.b,green,sn);curve(d.m,d.b,blue,dn)}
+ function caption(v){label(5,-2.35,v,ink,'middle',10)}
+ if(kind.startsWith('ppf')){
+  axes('Capital goods','Consumer goods');
+  function ppf(scale,col,name){path(`M${X(0)} ${Y(9*scale)} C${X(4*scale)} ${Y(9*scale)} ${X(8.5*scale)} ${Y(6*scale)} ${X(9*scale)} ${Y(0)}`,col);label(8.7*scale,1.35*scale,name,col,'end')}
+  const base=kind==='ppf-out'?.78:1;ppf(base,blue,'PPF₁');
+  if(kind==='ppf-out'||kind==='ppf-in'){const newScale=kind==='ppf-out'?1:.72;ppf(newScale,green,'PPF₂');arrow(kind==='ppf-out'?5:6.2,5.7,kind==='ppf-out'?6.2:4.8,kind==='ppf-out'?7:4.7,green)}
+  else if(kind==='ppf-oc'){const pts=[[3.4425,8.198],[6.75,5.625]]; // exact cubic positions recomputed below
+   function point(t){let u=1-t;return [3*u*u*t*4+3*u*t*t*8.5+t*t*t*9,u*u*u*9+3*u*u*t*9+3*u*t*t*6]}
+   const [x1,y1]=point(.33),[x2,y2]=point(.65);guides(x1,y1,'K₁','C₁');guides(x2,y2,'K₂','C₂');label(x1+.18,y1+.3,'A');label(x2+.18,y2+.3,'B');arrow(x1,y1-.45,x2-.25,y2-.45,red);caption('More consumer goods → fewer capital goods');
+  }else{dot(3,3);label(3.2,3.2,'A: inefficient');const t=.5,u=1-t,x=3*u*u*t*4+3*u*t*t*8.5+t*t*t*9,y=u*u*u*9+3*u*u*t*9+3*u*t*t*6;dot(x,y);label(x-.25,y+.45,'B: efficient',ink,'end');dot(8,8);label(7.8,8.55,'C: unattainable',ink,'end')}
+ }else if(kind.startsWith('lrac')){
+  axes('Average cost','Output');
+  function u(offset,col,name){path(`M${X(.7)} ${Y(8.4+offset)} C${X(2.1)} ${Y(1.9+offset)} ${X(5.3)} ${Y(1.9+offset)} ${X(6)} ${Y(3+offset)} S${X(8.4)} ${Y(5+offset)} ${X(9.4)} ${Y(8+offset)}`,col);label(8.3,7.3+offset,name,col,'end')}
+  u(0,blue,'LRAC₁');
+  if(kind==='lrac-up'||kind==='lrac-down'){u(kind==='lrac-up'?1.2:-1,green,'LRAC₂');arrow(5,kind==='lrac-up'?3:2.6,5,kind==='lrac-up'?4.1:1.55,green)}else{label(2.2,6.8,'Economies',blue);label(6.1,5.3,'Diseconomies',blue);caption('Average costs fall, then rise')}
+ }else if(kind.startsWith('ext-')){
+  axes('Costs / benefits','Quantity');const positive=kind.includes('pos'),production=kind.includes('prod');
+  let pm=S,sm=S,pb=D,sb=D;
+  if(production)sm={m:.8,b:positive?-1:3};else sb={m:-.8,b:positive?11:7};
+  const [qm,pmkt]=eq(pm,pb),[qs,psoc]=eq(sm,sb);
+  if(production){shade([[qm,sm.m*qm+sm.b],[qm,pb.m*qm+pb.b],[qs,psoc]],red);curve(pm.m,pm.b,green,'MPC');curve(sm.m,sm.b,red,'MSC');curve(pb.m,pb.b,blue,'MPB = MSB')}
+  else{shade([[qm,sb.m*qm+sb.b],[qm,pm.m*qm+pm.b],[qs,psoc]],red);curve(pm.m,pm.b,green,'MPC = MSC');curve(pb.m,pb.b,blue,'MPB');curve(sb.m,sb.b,red,'MSB')}
+  guides(qm,pmkt,'','Qm');guides(qs,psoc,'','Qs');caption('Shaded area = welfare loss');
+ }else if(kind.startsWith('ped-')||kind.startsWith('pes-')){
+  axes();const sup=kind.startsWith('pes'),typ=kind.slice(4),col=sup?green:blue,n=sup?'S':'D';
+  if(typ==='zero'){line(5,.5,5,9.5,col,false,2.5);label(5.2,9.3,n,col)}
+  else if(typ==='inf'){line(.5,5,9.5,5,col,false,2.5);label(9.55,5.3,n,col)}
+  else if(typ==='unit'&&sup){curve(.9,0,col,'S')}
+  else if(typ==='unit'){let pts=[];for(let x=1.8;x<=9.8;x+=.1)pts.push(`${X(x)},${Y(16/x)}`);add('polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':2.5});label(9.6,2.1,'D',col)}
+  else if(sup){if(typ==='compare'||typ==='elastic')curve(.55,2.25,col,typ==='compare'?'S elastic':'S');if(typ==='compare'||typ==='inelastic')curve(1.6,-3,red,typ==='compare'?'S inelastic':'S')}
+  else{if(typ==='compare'||typ==='elastic')curve(-.42,7.1,col,typ==='compare'?'D elastic':'D');if(typ==='compare'||typ==='inelastic')curve(-1.65,13.25,red,typ==='compare'?'D inelastic':'D')}
+  if(typ==='compare')caption('Compare responsiveness near the same point');
+ }else{
+  axes();
+  if(kind==='d'||kind==='move-d'){curve(D.m,D.b,blue,'D');if(kind==='move-d'){guides(3,6.6,'P₁','Q₁');guides(7,3.4,'P₂','Q₂');arrow(3.2,6.44,6.8,3.56,red)}}
+  else if(kind==='s'||kind==='move-s'){curve(S.m,S.b,green,'S');if(kind==='move-s'){guides(3,3.4,'P₁','Q₁');guides(7,6.6,'P₂','Q₂');arrow(3.2,3.56,6.8,6.44,red)}}
+  else if(/^[ds]-(left|right)$/.test(kind)||kind==='tax'||kind==='subsidy'){
+   const dShift=kind[0]==='d'&&kind!=='subsidy',right=kind.endsWith('right')||kind==='subsidy',shift=(dShift?1:-1)*(right?2:-2);
+   let s2=S,d2=D;if(dShift)d2={m:D.m,b:D.b+shift};else s2={m:S.m,b:S.b+shift};
+   sd(S,D,dShift?'S':'S₁',dShift?'D₁':'D');
+   if(dShift){curve(d2.m,d2.b,red,'D₂');arrow(3,6.6,3+(right?1.7:-1.7),6.6,red)}else{curve(s2.m,s2.b,red,'S₂');arrow(7,6.6,7+(right?1.7:-1.7),6.6,red)}
+   const [x,y]=eq(),[x2,y2]=eq(s2,d2);guides(x,y,'P₁','Q₁');guides(x2,y2,'P₂','Q₂');
+   if(kind==='tax'||kind==='subsidy'){const other=S.m*x2+S.b;line(x2,y2,x2,other,gold,false,3);label(x2+.15,(y2+other)/2,kind==='tax'?'Tax':'Subsidy',gold);caption(kind==='tax'?'Supply shifts left/up':'Supply shifts right/down')}
+  }else if(['ceiling','floor','shortage','excess','both'].includes(kind)){
+   sd();const [x,y]=eq();guides(x,y,'Pe','Qe');
+   const levels=kind==='both'?[3.2,6.8]:[kind==='ceiling'||kind==='shortage'?3.2:6.8];
+   for(const p of levels){const qs=(p-S.b)/S.m,qd=(p-D.b)/D.m;line(0,p,10,p,red,false,1.7);label(-.2,p,p<5?'P low':'P high',red,'end',10);line(qs,0,qs,p,grey,true,1);line(qd,0,qd,p,grey,true,1);if(kind!=='both'){label(qs,-.52,'Qs',ink,'middle');label(qd,-.52,'Qd',ink,'middle')}arrow(Math.min(qs,qd)+.1,p+.32,Math.max(qs,qd)-.1,p+.32,red);label((qs+qd)/2,p+.65,p<5?'Shortage':'Surplus',red,'middle')}
+  }else{
+   const [x,y]=eq();
+   if(kind==='cs'||kind==='surpluses')shade([[0,D.b],[0,y],[x,y]],blue);
+   if(kind==='ps'||kind==='surpluses')shade([[0,S.b],[0,y],[x,y]],green);
+   sd();guides(x,y,'Pe','Qe');label(x+.2,y+.4,'E');
+   if(kind==='cs'||kind==='surpluses')label(1.1,6.1,'CS',blue);
+   if(kind==='ps'||kind==='surpluses')label(1.1,3.7,'PS',green);
+  }
+ }
+ return svg;
+}
 function drawReview(){const d=document.querySelector('#review-dialog'),r=reviewRun;if(!r||!d)return;d.replaceChildren();let shell=el('div',undefined,'review-shell');d.append(shell);let top=el('div',undefined,'reviewtop');top.append(btn('✕',closeReview,'reviewclose'),el('strong',r.topic),el('small',Math.min(r.index+1,r.ids.length)+' / '+r.ids.length));shell.append(top);let p=el('progress');p.max=r.ids.length;p.value=r.rated.size;p.setAttribute('aria-label','Cards rated this session');shell.append(p);
  if(r.index>=r.ids.length){let result=box(el('small','SESSION COMPLETE'),el('h2',r.rated.size+' / '+r.ids.length+' rated'),el('p',r.ratings.filter(n=>n>=4).length+' high-confidence ratings'));result.append(btn('Back to deck',closeReview,'primary'));const weak=r.ratings.filter(n=>n<=3).length;if(weak)result.append(btn('Practise weak cards',()=>{const deck=groupDecks().find(x=>x.id===r.deck);if(deck)startReview(deck,'weak')}));shell.append(result);return}
  const c=state.cards.find(x=>x.id===r.ids[r.index]);if(!c){r.index++;r.revealed=false;drawReview();return}
- let surface=btn('',()=>{r.revealed=!r.revealed;drawReview()},'studycard'+(r.revealed?' flipped':''));surface.setAttribute('aria-label',r.revealed?'Answer, tap to see question':'Question, tap to reveal answer');surface.append(el('small',r.revealed?'ANSWER':'QUESTION'),el('div',r.revealed?c.a:c.q,'studytext'),el('small',r.revealed?'Tap to see question':'Tap to reveal answer','studyhint'));shell.append(surface);
+ let surface=btn('',()=>{r.revealed=!r.revealed;drawReview()},'studycard'+(r.revealed?' flipped':''));surface.setAttribute('aria-label',r.revealed?'Answer, tap to see question':'Question, tap to reveal answer');const econKind=econDiagramFor(c);surface.append(el('small',r.revealed?'ANSWER':'QUESTION'),el('div',r.revealed?c.a:c.q,'studytext'));if(econKind&&r.revealed){surface.classList.add('has-econ-diagram');surface.append(makeEconDiagram(econKind))}surface.append(el('small',r.revealed?'Tap to see question':econKind?'Sketch your answer, then tap to reveal the diagram':'Tap to reveal answer','studyhint'));shell.append(surface);
  let controls=el('div',undefined,'reviewcontrols');const prev=btn('‹ Previous',()=>{if(r.index>0){r.index--;r.revealed=false;drawReview()}});prev.disabled=r.index===0;controls.append(prev,btn('Next ›',()=>{r.index++;r.revealed=false;drawReview()}));shell.append(controls);
  if(r.revealed){shell.append(el('p','How well did you know it?','confidenceprompt'));let ratings=el('div',undefined,'ratings');['Again','Hard','Okay','Good','Easy'].forEach((label,i)=>{let b=btn('',()=>rateCard(c,i+1),'rating r'+(i+1));b.append(el('strong',String(i+1)),el('span',label));b.disabled=r.rated.has(c.id);ratings.append(b)});shell.append(ratings);if(r.rated.has(c.id))shell.append(el('small','Already rated in this session. Use Next to continue.'))}else shell.append(el('p','Recall the answer before flipping.','confidenceprompt'));
 }

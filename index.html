@@ -172,8 +172,8 @@ function econDiagramFor(c){
  if(/excess demand.*excess supply|excess supply.*excess demand/.test(q))return 'both';
  const supply=/\bpes\b|price elasticity of supply|supply curve/.test(q),demand=/\bped\b|price elasticity of demand|demand curve/.test(q);
  if(/income elasticity|cross elasticity|\byed\b|\bxed\b/.test(q))return null;
- if(/perfectly inelastic/.test(p))return supply?'pes-zero':'ped-zero';
- if(/perfectly elastic/.test(p))return supply?'pes-inf':'ped-inf';
+ if(/perfectly inelastic/.test(p)&&!/perfectly elastic/.test(p))return supply?'pes-zero':'ped-zero';
+ if(/perfectly elastic/.test(p)&&!/perfectly inelastic/.test(p))return supply?'pes-inf':'ped-inf';
  if(/unit(?:ary| elastic)|unit elasticity/.test(p)&&(/\bpes\b|price elasticity of supply/.test(p)))return 'pes-unit';
  if(/unit(?:ary| elastic)|unit elasticity/.test(p)&&(/\bped\b|price elasticity of demand/.test(p)))return 'ped-unit';
  if(/elastic.*inelastic|inelastic.*elastic/.test(q)&&/elasticity|curve|demand|supply/.test(q))return supply&&!demand?'pes-compare':'ped-compare';
@@ -202,7 +202,7 @@ function econDiagramFor(c){
   const both=/demand/.test(q)&&/supply/.test(q);
   if(!both&&/left|right|increase|decrease/.test(a))return /demand/.test(q)?(/left|decrease/.test(a)?'d-left':'d-right'):(/left|decrease/.test(a)?'s-left':'s-right');
  }
- if(/market equilibrium|equilibrium price|equilibrium quantity|demand and supply|supply and demand/.test(q)&&(!/change|shift|increase|decrease|rise|fall|effect/.test(q)))return 'eq';
+ if(/market equilibrium|equilibrium price|equilibrium quantity|demand (?:curve )?and supply|supply (?:curve )?and demand/.test(q)&&(!/change|shift|increase|decrease|rise|fall|effect/.test(q)))return 'eq';
  if(asks&&/demand curve|law of demand/.test(q)&&! /supply|shift|change/.test(q))return 'd';
  if(asks&&/supply curve|law of supply/.test(q)&&! /demand|shift|change/.test(q))return 's';
  return null;
@@ -223,7 +223,7 @@ function makeEconDiagram(kind){
  function guides(x,y,p='P',q='Q'){line(0,y,x,y,grey,true,1.2);line(x,0,x,y,grey,true,1.2);if(p)label(-.22,y,p,ink,'end');if(q)label(x,-.52,q,ink,'middle');dot(x,y)}
  function shade(points,col=gold){add('polygon',{points:points.map(([x,y])=>`${X(x)},${Y(y)}`).join(' '),fill:col,opacity:.24,stroke:col,'stroke-width':.8})}
  function arrow(x,y,x2,y2,col=ink){line(x,y,x2,y2,col,false,1.6);const dx=X(x2)-X(x),dy=Y(y2)-Y(y),n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n,px=X(x2),py=Y(y2);add('path',{d:`M${px-7*ux+3.5*uy} ${py-7*uy-3.5*ux} L${px} ${py} L${px-7*ux-3.5*uy} ${py-7*uy+3.5*ux}`,stroke:col,'stroke-width':1.6,fill:'none'})}
- function curve(m,b,col,name){let x1=Math.max(0,m>0?(0-b)/m:(10-b)/m),x2=Math.min(10,m>0?(10-b)/m:(0-b)/m);if(x2<x1)return;line(x1,m*x1+b,x2,m*x2+b,col,false,2.5);let x=m>0?x2:x2,y=m*x+b;label(Math.min(10.1,x+.12),m>0?Math.min(10.35,y+.28):Math.max(.35,y+.32),name,col,'start',11)}
+ function curve(m,b,col,name){let x1=Math.max(0,m>0?(0-b)/m:(10-b)/m),x2=Math.min(10,m>0?(10-b)/m:(0-b)/m);if(x2<x1)return;line(x1,m*x1+b,x2,m*x2+b,col,false,2.5);let x=x2,y=m*x+b,anchor=x>8.1||name.length>5?'end':'start';label(anchor==='end'?Math.min(10.05,x+.05):x+.12,m>0?Math.min(10.35,y+.36):Math.max(.4,y+.42),name,col,anchor,10.5)}
  const S={m:.8,b:1},D={m:-.8,b:9};
  function eq(s=S,d=D){let x=(d.b-s.b)/(s.m-d.m);return [x,s.m*x+s.b]}
  function sd(s=S,d=D,sn='S',dn='D'){curve(s.m,s.b,green,sn);curve(d.m,d.b,blue,dn)}
@@ -233,7 +233,7 @@ function makeEconDiagram(kind){
   function ppf(scale,col,name){path(`M${X(0)} ${Y(9*scale)} C${X(4*scale)} ${Y(9*scale)} ${X(8.5*scale)} ${Y(6*scale)} ${X(9*scale)} ${Y(0)}`,col);label(8.7*scale,1.35*scale,name,col,'end')}
   const base=kind==='ppf-out'?.78:1;ppf(base,blue,'PPF₁');
   if(kind==='ppf-out'||kind==='ppf-in'){const newScale=kind==='ppf-out'?1:.72;ppf(newScale,green,'PPF₂');arrow(kind==='ppf-out'?5:6.2,5.7,kind==='ppf-out'?6.2:4.8,kind==='ppf-out'?7:4.7,green)}
-  else if(kind==='ppf-oc'){const pts=[[3.4425,8.198],[6.75,5.625]]; // exact cubic positions recomputed below
+  else if(kind==='ppf-oc'){// Exact cubic positions
    function point(t){let u=1-t;return [3*u*u*t*4+3*u*t*t*8.5+t*t*t*9,u*u*u*9+3*u*u*t*9+3*u*t*t*6]}
    const [x1,y1]=point(.33),[x2,y2]=point(.65);guides(x1,y1,'K₁','C₁');guides(x2,y2,'K₂','C₂');label(x1+.18,y1+.3,'A');label(x2+.18,y2+.3,'B');arrow(x1,y1-.45,x2-.25,y2-.45,red);caption('More consumer goods → fewer capital goods');
   }else{dot(3,3);label(3.2,3.2,'A: inefficient');const t=.5,u=1-t,x=3*u*u*t*4+3*u*t*t*8.5+t*t*t*9,y=u*u*u*9+3*u*u*t*9+3*u*t*t*6;dot(x,y);label(x-.25,y+.45,'B: efficient',ink,'end');dot(8,8);label(7.8,8.55,'C: unattainable',ink,'end')}
